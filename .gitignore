@@ -1,0 +1,6 @@
+.netlify/
+moe_opendata/
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db

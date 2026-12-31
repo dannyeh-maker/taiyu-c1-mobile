@@ -135,14 +135,21 @@ extra_hits = 0
 for fn in ("c1_content.js", "c2_module.js", "tailo_basics.js", "moe_quiz_bank.js"):
     with open(os.path.join(BASE, fn), "r", encoding="utf-8") as f:
         txt = f.read()
-    # Extract strings in "tl": "...", "demoTl": "...", "ansTl": "..."
+    # Extract strings in "tl": "...", "demoTl": "...", "ansTl": "..." AND ["漢字","tailo"] example pairs
     for m in re.finditer(r'(?:"?(?:tl|demoTl|ansTl)"?\s*:\s*)"([^"]+)"', txt):
         raw_val = m.group(1)
-        # Split comma-separated pairs/lists (e.g. "tsi̍p-tiong, kái-sàn" or "tong, tóng, tòng...")
         for part in re.split(r"[,，;；]+", raw_val):
             k = clean_tl(part)
             if k and k not in audio_map and k in by_exact_tl:
                 audio_map[k] = by_exact_tl[k]
+                extra_hits += 1
+    for m in re.finditer(r'\[\s*"([^"]+)"\s*,\s*"([^"]+)"\s*\]', txt):
+        w_pair, tl_pair = m.group(1), m.group(2)
+        k = clean_tl(tl_pair)
+        if k and k not in audio_map:
+            cid = match_cid(w_pair, tl_pair)
+            if cid:
+                audio_map[k] = cid
                 extra_hits += 1
 print(f"Extra C1/C2/TailoBasics/Quiz single-word tokens mapped: {extra_hits}")
 print(f"TOTAL entries in MOE_AUDIO_MAP: {len(audio_map)}")

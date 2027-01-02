@@ -469,9 +469,10 @@ def parse_ods(path, target_sheets):
 print("Parsing kautian.ods for Mandarin->Taigi sentence dictionary ...")
 sheets = parse_ods(ODS_PATH, {"詞目", "詞彙比較"})
 
-# Build word -> canonical first_tl from 詞目
+# Build word -> canonical first_tl from 詞目 (主詞目 + 臺華共同詞)
 subak_tl = {}
 subak_2to4 = {}
+shared_idioms_4 = {}
 for row in sheets["詞目"][1:]:
     if len(row) < 4: continue
     ctype, hz, tl = row[1], row[2], row[3]
@@ -480,11 +481,15 @@ for row in sheets["詞目"][1:]:
         continue
     ftl = first_tl(tl)
     if not ftl: continue
-    if ctype == "主詞目":
+    if ctype in ("主詞目", "臺華共同詞"):
         if hz_c not in subak_tl:
             subak_tl[hz_c] = ftl
         if 2 <= len(hz_c) <= 4 and hz_c not in subak_2to4:
             subak_2to4[hz_c] = ftl
+        if len(hz_c) == 4 and all("\u4e00" <= c <= "\u9fff" for c in hz_c):
+            if not any(c in hz_c for c in "仔咧甲毋啥佗佇予佮袂𠢕媠跤揣"):
+                if hz_c not in shared_idioms_4:
+                    shared_idioms_4[hz_c] = ftl
 
 # Merge 詞彙比較 (Mandarin -> Taigi Hanzi + canonical 通行腔 Tâi-lô)
 comp_by_zh = defaultdict(lambda: defaultdict(list))
@@ -529,8 +534,14 @@ for v in vocab_items:
         dict_map[w] = [w, first_tl(v["tl"])]
         COMMON_SURPLUS_ADDED += 1
 
-# Add all 2-char standard BMP CJK compounds from 詞目 (limit to clean everyday 2-char words ~3,500 so size stays crisp ~160KB)
-# Only keep 2-char compounds where BOTH chars are common BMP (U+4E00..U+9FFF) and not already in dict_map
+# Add all official MOE 4-char 主詞目 + 臺華共同詞 (proper official MOE Tâi-lô, never broken into colloquial chars!)
+shared4_added = 0
+for w, tl in shared_idioms_4.items():
+    if w not in dict_map:
+        dict_map[w] = [w, tl]
+        shared4_added += 1
+
+# Add all 2-char standard BMP CJK compounds from 詞目 (limit to clean everyday 2-char words ~4,500)
 extra_2char = 0
 for w, tl in subak_2to4.items():
     if len(w) == 2 and w not in dict_map and all("\u4e00" <= c <= "\u9fff" for c in w):
@@ -554,5 +565,5 @@ out_path = os.path.join(BASE, "zh2taigi_dict.js")
 with open(out_path, "w", encoding="utf-8") as f:
     f.write("window.ZH2TAIGI_DICT = " + json.dumps(compact, ensure_ascii=False, separators=(",", ":")) + ";\n")
 
-print(f"Compiled ZH2TAIGI_DICT: curated={len(CURATED_PHRASES)}, comp={comp_added}, vocab={COMMON_SURPLUS_ADDED}, shared2char={extra_2char} => TOTAL={len(compact)} entries!")
+print(f"Compiled ZH2TAIGI_DICT: curated={len(CURATED_PHRASES)}, comp={comp_added}, vocab={COMMON_SURPLUS_ADDED}, moe4char={shared4_added}, shared2char={extra_2char} => TOTAL={len(compact)} entries!")
 print(f"Wrote {out_path} ({os.path.getsize(out_path)/1024:.1f} KB)")
